@@ -69,12 +69,38 @@ function renderClients(){
  const search=String($('#clientSearch').value||'').toLocaleLowerCase('pt-BR').trim();
  const rows=clientsCache.filter(c=>[c.name,c.phone,c.animals].some(x=>String(x||'').toLocaleLowerCase('pt-BR').includes(search)));
  const host=$('#clientsTable');
- host.innerHTML=rows.length?`<table><thead><tr><th>Cliente</th><th>Animais</th><th>Atendimentos</th><th>Último serviço</th><th>Atalhos</th></tr></thead><tbody>${rows.map(c=>`<tr><td><strong>${esc(c.name)}</strong><small>${esc(c.phone)}</small><small>${esc([c.street,c.neighborhood].filter(Boolean).join(' • '))}</small></td><td>${esc(c.animals||'—')}</td><td>${c.bookings}</td><td>${c.lastService?dateFmt.format(new Date(String(c.lastService).slice(0,10)+'T12:00:00Z')):'—'}</td><td><button class="btn btn-small btn-ghost client-quick-book" data-id="${esc(c.id)}" type="button">+ Atendimento</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Sem pessoas encontradas.</div>';
+ host.innerHTML=rows.length?`<table><thead><tr><th>Cliente</th><th>Animais</th><th>Atendimentos</th><th>Último serviço</th><th>Atalhos</th></tr></thead><tbody>${rows.map(c=>`<tr><td><strong>${esc(c.name)}</strong><small>${esc(c.phone)}</small><small>${esc([c.street,c.neighborhood].filter(Boolean).join(' • '))}</small></td><td>${esc(c.animals||'—')}</td><td>${c.bookings}</td><td>${c.lastService?dateFmt.format(new Date(String(c.lastService).slice(0,10)+'T12:00:00Z')):'—'}</td><td><div class="row-actions"><button class="btn btn-small btn-ghost client-edit" data-id="${esc(c.id)}" type="button">Editar</button><button class="btn btn-small btn-ghost client-quick-book" data-id="${esc(c.id)}" type="button">+ Atendimento</button></div></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Sem pessoas encontradas.</div>';
+ host.querySelectorAll('.client-edit').forEach(btn=>btn.addEventListener('click',()=>{
+  const c=clientsCache.find(x=>x.id===btn.dataset.id);
+  if(c)openClientEditor(c);
+ }));
  host.querySelectorAll('.client-quick-book').forEach(btn=>btn.addEventListener('click',()=>{
   const c=clientsCache.find(x=>x.id===btn.dataset.id);
   if(c)openBookingEditor('','',null,c);
  }));
 }
+let editingClientId='';
+function openClientEditor(c){
+ const form=$('#clientEditorForm'),msg=$('#clientEditorMessage');
+ editingClientId=c.id;
+ form.reset();
+ ['name','phone','street','neighborhood'].forEach(key=>{form.elements.namedItem(key).value=c[key]||''});
+ msg.className='form-message';msg.textContent='';
+ $('#clientEditorDialog').showModal();
+}
+$('#cancelClientEditor').addEventListener('click',()=>$('#clientEditorDialog').close());
+$('#clientEditorForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const form=e.currentTarget,msg=$('#clientEditorMessage'),btn=$('#saveClientEditor');
+ if(btn.disabled||!editingClientId)return;
+ btn.disabled=true;msg.className='form-message';msg.textContent='Salvando cadastro...';
+ try{
+  await api('/api/admin/clients/'+encodeURIComponent(editingClientId),{method:'PUT',body:JSON.stringify(fd(form))});
+  try{await loadClients()}catch(err){msg.className='form-message success';msg.textContent='Cadastro salvo. Atualize a página para recarregar a lista.';editingClientId='';return}
+  $('#clientEditorDialog').close();editingClientId='';
+ }catch(err){msg.className='form-message error';msg.textContent=err.message}
+ finally{btn.disabled=false}
+});
 function fillClientSelect(){
  const input=$('#bookingClientSelect'),previous=input.value;
  input.innerHTML='<option value="">Novo tutor — preencher dados</option>'+clientsCache.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} • ${esc(c.phone)}${c.animals?' • '+esc(c.animals):''}</option>`).join('');
