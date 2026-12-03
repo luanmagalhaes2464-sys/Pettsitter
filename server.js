@@ -102,6 +102,9 @@ async function initDb(){
   if(!DB) return;
   await pool.query('CREATE TABLE IF NOT EXISTS cps_users(id BIGSERIAL PRIMARY KEY,name VARCHAR(120) NOT NULL,email VARCHAR(200) UNIQUE NOT NULL,password_hash TEXT NOT NULL,role VARCHAR(30) NOT NULL DEFAULT \'admin\',active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
   await pool.query('CREATE TABLE IF NOT EXISTS cps_bookings(id UUID PRIMARY KEY,service VARCHAR(60) NOT NULL,start_date DATE NOT NULL,end_date DATE NOT NULL,visits INTEGER NOT NULL DEFAULT 1,tutor_name VARCHAR(140) NOT NULL,phone VARCHAR(40) NOT NULL,street VARCHAR(220) NOT NULL,neighborhood VARCHAR(140) NOT NULL,animal_count INTEGER NOT NULL DEFAULT 1,animals VARCHAR(300) NOT NULL,notes TEXT,estimated_total NUMERIC(12,2),price_detail VARCHAR(300),status VARCHAR(30) NOT NULL DEFAULT \'new\',calendar_event_id VARCHAR(255),whatsapp_sent BOOLEAN NOT NULL DEFAULT FALSE,source VARCHAR(40) NOT NULL DEFAULT \'site\',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+  await pool.query('CREATE TABLE IF NOT EXISTS cps_client_profiles(id UUID PRIMARY KEY,name VARCHAR(140) NOT NULL,phone VARCHAR(40) NOT NULL UNIQUE,street VARCHAR(220) NOT NULL,neighborhood VARCHAR(140) NOT NULL,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+  await pool.query('ALTER TABLE cps_bookings ADD COLUMN IF NOT EXISTS client_profile_id UUID REFERENCES cps_client_profiles(id)');
+  await pool.query('CREATE INDEX IF NOT EXISTS cps_bookings_client_profile_idx ON cps_bookings(client_profile_id)');
   await pool.query('ALTER TABLE cps_bookings ADD COLUMN IF NOT EXISTS email_sent BOOLEAN NOT NULL DEFAULT FALSE');
   await pool.query("ALTER TABLE cps_bookings ADD COLUMN IF NOT EXISTS date_mode VARCHAR(20) NOT NULL DEFAULT 'range'");
   await pool.query("ALTER TABLE cps_bookings ADD COLUMN IF NOT EXISTS specific_dates JSONB NOT NULL DEFAULT '[]'::jsonb");
@@ -329,17 +332,69 @@ app.get('/api/admin/clients',needAuth,needDb,async(_req,res)=>{try{
  const q=await pool.query(`
   WITH contacts AS (
    SELECT b.*,regexp_replace(b.phone,'[^0-9]','','g') AS digits FROM cps_bookings b
+  ), identified AS (
+   SELECT c.*,COALESCE(p.id::text,c.digits) AS contact_id,
+    p.name AS profile_name,p.phone AS profile_phone,p.street AS profile_street,p.neighborhood AS profile_neighborhood
+   FROM contacts c LEFT JOIN cps_client_profiles p
+    ON (c.client_profile_id=p.id OR (c.client_profile_id IS NULL AND c.digits=p.phone))
+   WHERE length(c.digits)>=8 OR c.client_profile_id IS NOT NULL
   ), ranked AS (
-   SELECT *,ROW_NUMBER() OVER(PARTITION BY digits ORDER BY start_date DESC,updated_at DESC) rownum,
-    COUNT(*) FILTER(WHERE status IN ('confirmed','completed')) OVER(PARTITION BY digits) total_services,
-    MAX(end_date) FILTER(WHERE status='completed') OVER(PARTITION BY digits) last_service
-   FROM contacts WHERE length(digits)>=8
+   SELECT *,ROW_NUMBER() OVER(PARTITION BY contact_id ORDER BY start_date DESC,updated_at DESC,id) rownum,
+    COUNT(*) FILTER(WHERE status IN ('confirmed','completed')) OVER(PARTITION BY contact_id) total_services,
+    MAX(end_date) FILTER(WHERE status='completed') OVER(PARTITION BY contact_id) last_service,
+    FIRST_VALUE(CASE WHEN service='hospedagem' THEN '' ELSE street END) OVER(PARTITION BY contact_id ORDER BY (service='hospedagem'),start_date DESC,updated_at DESC,id) contact_street,
+    FIRST_VALUE(CASE WHEN service='hospedagem' THEN '' ELSE neighborhood END) OVER(PARTITION BY contact_id ORDER BY (service='hospedagem'),start_date DESC,updated_at DESC,id) contact_neighborhood
+   FROM identified
   )
-  SELECT digits,tutor_name,phone,street,neighborhood,animals,animal_count,total_services,last_service
+  SELECT contact_id,COALESCE(profile_name,tutor_name) AS name,COALESCE(profile_phone,phone) AS phone,
+   COALESCE(profile_street,contact_street) AS street,COALESCE(profile_neighborhood,contact_neighborhood) AS neighborhood,
+   animals,animal_count,total_services,last_service
   FROM ranked WHERE rownum=1
-  ORDER BY total_services DESC,last_service DESC NULLS LAST,tutor_name ASC LIMIT 500`);
- res.json({clients:q.rows.map(x=>({id:x.digits,name:x.tutor_name,phone:x.phone,street:x.street,neighborhood:x.neighborhood,animals:x.animals,animalCount:Number(x.animal_count),bookings:Number(x.total_services),lastService:x.last_service}))});
+  ORDER BY total_services DESC,last_service DESC NULLS LAST,name ASC LIMIT 500`);
+ res.json({clients:q.rows.map(x=>({id:x.contact_id,name:x.name,phone:x.phone,street:x.street,neighborhood:x.neighborhood,animals:x.animals,animalCount:Number(x.animal_count),bookings:Number(x.total_services),lastService:x.last_service}))});
 }catch(err){console.error('Clients',err);res.status(500).json({error:'Não foi possível carregar pessoas.'})}});
+
+const clientProfileSchema=z.object({
+ name:z.string().trim().min(2).max(140),
+ phone:z.string().trim().max(40).transform(phone).refine(v=>v.length>=8&&v.length<=15),
+ street:z.string().trim().max(220),
+ neighborhood:z.string().trim().max(140)
+});
+app.put('/api/admin/clients/:id',needAuth,needCsrf,needDb,async(req,res)=>{
+ const parsed=clientProfileSchema.safeParse(req.body),id=req.params.id;
+ const isProfile=z.string().uuid().safeParse(id).success;
+ if(!parsed.success||(!isProfile&&!/^\d{8,40}$/.test(id)))return res.status(400).json({error:'Confira o nome, telefone (8 a 15 dígitos) e endereço.'});
+ const p=parsed.data;
+ let db;
+ try{
+  db=await pool.connect();
+  await db.query('BEGIN');
+  await db.query('LOCK TABLE cps_bookings, cps_client_profiles IN SHARE ROW EXCLUSIVE MODE');
+  let oldPhone=id,profileId=id;
+  if(isProfile){
+   const found=await db.query('SELECT phone FROM cps_client_profiles WHERE id=$1',[id]);
+   if(!found.rowCount){await db.query('ROLLBACK');return res.status(404).json({error:'Cadastro não encontrado. Atualize a lista.'})}
+   oldPhone=found.rows[0].phone;
+  }else{
+   const found=await db.query("SELECT 1 FROM cps_bookings WHERE client_profile_id IS NULL AND regexp_replace(phone,'[^0-9]','','g')=$1 LIMIT 1",[id]);
+   const existing=await db.query('SELECT 1 FROM cps_client_profiles WHERE phone=$1',[id]);
+   if(!found.rowCount||existing.rowCount){await db.query('ROLLBACK');return res.status(409).json({error:'Cadastro alterado. Atualize a lista de pessoas.'})}
+   profileId=crypto.randomUUID();
+  }
+  const conflict=await db.query('SELECT 1 FROM cps_client_profiles WHERE phone=$1 AND id<>$2',[p.phone,profileId]);
+  const unassigned=p.phone!==oldPhone?await db.query("SELECT 1 FROM cps_bookings WHERE client_profile_id IS NULL AND regexp_replace(phone,'[^0-9]','','g')=$1 LIMIT 1",[p.phone]):{rowCount:0};
+  if(conflict.rowCount||unassigned.rowCount){await db.query('ROLLBACK');return res.status(409).json({error:'Este telefone já está associado a outro cadastro. Confira antes de salvar.'})}
+  if(isProfile)await db.query('UPDATE cps_client_profiles SET name=$1,phone=$2,street=$3,neighborhood=$4,updated_at=NOW() WHERE id=$5',[p.name,p.phone,p.street,p.neighborhood,profileId]);
+  else await db.query('INSERT INTO cps_client_profiles(name,phone,street,neighborhood,id) VALUES($1,$2,$3,$4,$5)',[p.name,p.phone,p.street,p.neighborhood,profileId]);
+  await db.query("UPDATE cps_bookings SET client_profile_id=$1 WHERE client_profile_id IS NULL AND regexp_replace(phone,'[^0-9]','','g')=$2",[profileId,oldPhone]);
+  await db.query('COMMIT');
+  await audit(req,'update_client_profile','client',profileId,{});
+  res.json({ok:true,id:profileId});
+ }catch(err){
+  if(db)await db.query('ROLLBACK').catch(()=>{});
+  console.error('Update client profile',err);res.status(500).json({error:'Não foi possível salvar o cadastro.'});
+ }finally{if(db)db.release()}
+});
 
 app.get('/api/admin/dashboard',needAuth,needDb,async(req,res)=>{try{
   const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?String(v):null;
