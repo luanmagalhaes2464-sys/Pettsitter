@@ -270,7 +270,7 @@ app.post('/api/bookings',bookingLimiter,needDb,async(req,res)=>{try{
   const requestId=z.string().uuid().optional().parse(req.body.requestId);
   if(requestId){const existing=await pool.query('SELECT * FROM cps_bookings WHERE id=$1',[requestId]);if(existing.rowCount){const saved=mapBooking(existing.rows[0]);if(saved.phone!==p.phone||saved.tutorName!==p.tutorName||saved.service!==p.service||saved.startDate!==p.startDate||saved.endDate!==p.endDate)return res.status(409).json({error:'A solicitação anterior já foi registrada. Atualize a página para enviar outra.'});return res.json({ok:true,id:saved.id,total:saved.estimatedTotal,priceDetail:saved.priceDetail,customerWhatsAppUrl:'https://wa.me/'+WIFE_WHATSAPP+'?text='+encodeURIComponent(customerBookingMsg(saved))})}}
   const price=calc(p.service,p.startDate,p.endDate,p.visits,p),id=requestId||crypto.randomUUID(),b={...p,id,estimatedTotal:price.total,priceDetail:price.detail};
-  await pool.query('INSERT INTO cps_bookings(id,service,date_mode,specific_dates,specific_schedule,start_date,end_date,visits,tutor_name,phone,street,neighborhood,animal_count,animals,notes,estimated_total,price_detail) VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT (id) DO NOTHING',[id,p.service,p.dateMode,JSON.stringify(p.specificDates),JSON.stringify(p.specificSchedule),p.startDate,p.endDate,p.visits,p.tutorName,p.phone,p.street,p.neighborhood,p.animalCount,p.animals,p.notes,price.total,price.detail]);
+  await pool.query('INSERT INTO cps_bookings(id,service,date_mode,specific_dates,specific_schedule,start_date,end_date,visits,tutor_name,phone,street,neighborhood,animal_count,animals,notes,estimated_total,price_detail,client_profile_id) VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,(SELECT id FROM cps_client_profiles WHERE phone=regexp_replace($10,\'[^0-9]\',\'\',\'g\'))) ON CONFLICT (id) DO NOTHING',[id,p.service,p.dateMode,JSON.stringify(p.specificDates),JSON.stringify(p.specificSchedule),p.startDate,p.endDate,p.visits,p.tutorName,p.phone,p.street,p.neighborhood,p.animalCount,p.animals,p.notes,price.total,price.detail]);
   const customerWhatsAppUrl='https://wa.me/'+WIFE_WHATSAPP+'?text='+encodeURIComponent(customerBookingMsg(b));
   res.status(201).json({ok:true,id,total:price.total,priceDetail:price.detail,customerWhatsAppUrl});
   sendBookingEmail(b).then(sent=>pool.query('UPDATE cps_bookings SET email_sent=$1 WHERE id=$2',[sent,id])).catch(e=>console.error('Email:',e.message));
@@ -419,7 +419,7 @@ app.get('/api/admin/dashboard',needAuth,needDb,async(req,res)=>{try{
       (SELECT COUNT(*) FROM cps_bookings b
         WHERE ($1::date IS NULL OR b.end_date >= $1::date) AND ($2::date IS NULL OR b.start_date <= $2::date)
         AND ($3::text IS NULL OR b.service=$3::text)) bookings,
-      (SELECT COUNT(DISTINCT b.phone) FROM cps_bookings b
+      (SELECT COUNT(DISTINCT COALESCE(b.client_profile_id::text,p.id::text,regexp_replace(b.phone,'[^0-9]','','g'))) FROM cps_bookings b LEFT JOIN cps_client_profiles p ON b.client_profile_id IS NULL AND p.phone=regexp_replace(b.phone,'[^0-9]','','g')
         WHERE ($1::date IS NULL OR b.end_date >= $1::date) AND ($2::date IS NULL OR b.start_date <= $2::date)
         AND ($3::text IS NULL OR b.service=$3::text)) clients`;
   const monthSql=`
@@ -509,7 +509,7 @@ app.post('/api/admin/bookings',needAuth,needCsrf,needDb,async(req,res)=>{try{
   const priceDetail=p.autoPrice?automatic.detail:(estimatedTotal==null?'Valor a confirmar — registro administrativo':'Valor ajustado manualmente no administrativo');
   const id=crypto.randomUUID();
   let calendarEventId=null,paymentCreated=false;
-  await pool.query('INSERT INTO cps_bookings(id,service,date_mode,specific_dates,specific_schedule,start_date,end_date,visits,tutor_name,phone,street,neighborhood,animal_count,animals,notes,estimated_total,price_detail,status,source) VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)',[id,p.service,p.dateMode,JSON.stringify(p.specificDates),JSON.stringify(p.specificSchedule),p.startDate,p.endDate,p.visits,p.tutorName,p.phone,p.street,p.neighborhood,p.animalCount,p.animals,p.notes,estimatedTotal,priceDetail,p.status,p.source]);
+  await pool.query('INSERT INTO cps_bookings(id,service,date_mode,specific_dates,specific_schedule,start_date,end_date,visits,tutor_name,phone,street,neighborhood,animal_count,animals,notes,estimated_total,price_detail,status,source,client_profile_id) VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,(SELECT id FROM cps_client_profiles WHERE phone=regexp_replace($10,\'[^0-9]\',\'\',\'g\')))',[id,p.service,p.dateMode,JSON.stringify(p.specificDates),JSON.stringify(p.specificSchedule),p.startDate,p.endDate,p.visits,p.tutorName,p.phone,p.street,p.neighborhood,p.animalCount,p.animals,p.notes,estimatedTotal,priceDetail,p.status,p.source]);
   let row=(await pool.query('SELECT * FROM cps_bookings WHERE id=$1',[id])).rows[0];
   if(['confirmed','completed'].includes(p.status)){
     try{
