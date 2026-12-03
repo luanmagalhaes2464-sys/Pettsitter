@@ -25,6 +25,19 @@
     <div id="calendarEventDetails" class="calendar-event-details"></div>
     <div class="dialog-actions calendar-event-actions"><a id="calendarEventWhatsApp" class="btn btn-ghost" target="_blank" rel="noreferrer">WhatsApp</a><button id="calendarEventEdit" class="btn btn-ghost" type="button">Editar</button><button id="calendarEventComplete" class="btn btn-primary" type="button">Marcar como concluído</button></div>
   </div>
+</dialog><dialog id="clientEditorDialog" class="confirm-dialog booking-editor-dialog">
+  <form id="clientEditorForm">
+    <div class="dialog-editor-head"><div><div class="eyebrow">Pessoas</div><h2>Editar cadastro</h2><p>Atualize os dados para os próximos atendimentos.</p></div></div>
+    <div class="field-grid two">
+      <label>Nome do tutor<input name="name" maxlength="140" minlength="2" required></label>
+      <label>Telefone / WhatsApp<input name="phone" type="tel" maxlength="40" required></label>
+    </div>
+    <label>Rua, número e complemento<input name="street" maxlength="220"></label>
+    <label>Bairro<input name="neighborhood" maxlength="140"></label>
+    <p class="muted">O histórico de atendimentos e os pagamentos anteriores serão preservados.</p>
+    <div class="form-message" id="clientEditorMessage" role="status"></div>
+    <div class="dialog-actions"><button id="cancelClientEditor" class="btn btn-ghost" type="button">Cancelar</button><button id="saveClientEditor" class="btn btn-primary" type="submit">Salvar alterações</button></div>
+  </form>
 </dialog><dialog id="bookingEditorDialog" class="confirm-dialog booking-editor-dialog">
   <form id="bookingEditorForm">
     <div class="dialog-editor-head"><div><div class="eyebrow">Atendimento</div><h2 id="bookingEditorTitle">Novo atendimento</h2><p id="bookingEditorSubtitle">Cadastre uma solicitação recebida fora do site.</p></div><button id="closeBookingEditor" class="btn-icon" type="button" aria-label="Fechar">Fechar</button></div>
@@ -74,4 +87,4 @@
     <div class="form-message" id="bookingEditorMessage"></div>
     <div class="dialog-actions"><button id="cancelBookingEditor" class="btn btn-ghost" type="button">Cancelar</button><button id="saveBookingEditor" class="btn btn-primary" type="submit">Salvar atendimento</button></div>
   </form>
-</dialog><dialog id="deleteBookingDialog" class="confirm-dialog"><form method="dialog"><div class="dialog-icon">!</div><h2>Excluir atendimento?</h2><p id="deleteBookingText">Este registro será removido permanentemente.</p><div class="dialog-actions"><button class="btn btn-ghost" value="cancel">Cancelar</button><button id="confirmDeleteBooking" class="btn btn-danger" value="confirm">Excluir</button></div></form></dialog><script src="/vendor/fullcalendar/index.global.min.js?v=20261001-2" defer></script><script src="/vendor/fullcalendar-core/locales-all.global.min.js?v=20261001-2" defer></script><script src="/admin.js?v=20261102-1" defer></script></body></html>
+</dialog><dialog id="deleteBookingDialog" class="confirm-dialog"><form method="dialog"><div class="dialog-icon">!</div><h2>Excluir atendimento?</h2><p id="deleteBookingText">Este registro será removido permanentemente.</p><div class="dialog-actions"><button class="btn btn-ghost" value="cancel">Cancelar</button><button id="confirmDeleteBooking" class="btn btn-danger" value="confirm">Excluir</button></div></form></dialog><script src="/vendor/fullcalendar/index.global.min.js?v=20261001-2" defer></script><script src="/vendor/fullcalendar-core/locales-all.global.min.js?v=20261001-2" defer></script><script src="/admin.js?v=20261203-1" defer></script></body></html>
