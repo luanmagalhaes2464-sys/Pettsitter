@@ -408,9 +408,8 @@ app.get('/api/admin/dashboard',needAuth,needDb,async(req,res)=>{try{
         AND ($3::text IS NULL OR b.service=$3::text)),0) received,
       COALESCE((SELECT SUM(e.amount) FROM cps_expenses e
         WHERE ($1::date IS NULL OR e.occurred_at >= $1::date) AND ($2::date IS NULL OR e.occurred_at <= $2::date)),0) expenses,
-      COALESCE((SELECT SUM(GREATEST(COALESCE(b.estimated_total,0)-COALESCE(pp.paid,0),0))
+      COALESCE((SELECT SUM(COALESCE(b.estimated_total,0))
         FROM cps_bookings b
-        LEFT JOIN (SELECT booking_id,SUM(amount) paid FROM cps_payments WHERE booking_id IS NOT NULL GROUP BY booking_id) pp ON pp.booking_id=b.id
         WHERE b.status='confirmed' AND ($1::date IS NULL OR b.end_date >= $1::date)
         AND ($2::date IS NULL OR b.start_date <= $2::date) AND ($3::text IS NULL OR b.service=$3::text)),0) receivable,
       COALESCE((SELECT SUM(b.estimated_total) FROM cps_bookings b
