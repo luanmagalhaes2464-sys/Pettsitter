@@ -146,3 +146,6 @@ body{overflow-x:hidden}.topbar{box-shadow:0 8px 28px rgba(75,51,31,.04)}
 /* Valores operacionais por mês de execução */
 .month-work-detail{display:flex;justify-content:space-between;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-top:8px;font-size:.86rem}
 .month-work-detail strong{font-weight:700}
+
+/* Filtros da lista de atendimentos */
+.admin-page .booking-filters{grid-template-columns:minmax(180px,1fr) minmax(155px,200px) minmax(145px,220px) auto auto;align-items:center}.admin-page .booking-filters input,.admin-page .booking-filters select{min-width:0}.admin-page .booking-filters input[type=month]{min-height:42px}@media(max-width:1000px){.admin-page .booking-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-page .booking-filters #bookingSearch{grid-column:1/-1}}@media(max-width:480px){.admin-page .booking-filters{grid-template-columns:1fr}.admin-page .booking-filters #bookingSearch{grid-column:auto}}
