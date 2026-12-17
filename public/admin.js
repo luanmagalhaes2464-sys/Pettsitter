@@ -101,10 +101,18 @@ $('#clientEditorForm').addEventListener('submit',async e=>{
  }catch(err){msg.className='form-message error';msg.textContent=err.message}
  finally{btn.disabled=false}
 });
+function normalizeClientSearch(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim()}
+function matchingBookingClients(){
+ const search=normalizeClientSearch($('#bookingClientSearch')?.value),digits=search.replace(/\D/g,'');
+ return clientsCache.filter(c=>!search||[c.name,c.phone,c.animals].some(v=>normalizeClientSearch(v).includes(search))||(digits&&/^[\d\s()+.-]+$/.test(search)&&String(c.phone||'').replace(/\D/g,'').includes(digits)));
+}
 function fillClientSelect(){
- const input=$('#bookingClientSelect'),previous=input.value;
- input.innerHTML='<option value="">Novo tutor — preencher dados</option>'+clientsCache.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} • ${esc(c.phone)}${c.animals?' • '+esc(c.animals):''}</option>`).join('');
- if(clientsCache.some(c=>c.id===previous))input.value=previous;
+ const input=$('#bookingClientSelect'),previous=input.value,rows=matchingBookingClients();
+ const selected=clientsCache.find(c=>c.id===previous);
+ const options=selected&&!rows.some(c=>c.id===previous)?[selected,...rows]:rows;
+ input.innerHTML='<option value="">'+(rows.length||!$('#bookingClientSearch')?.value?'Novo tutor — preencher dados':'Nenhum cliente encontrado')+'</option>'+options.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} • ${esc(c.phone)}${c.animals?' • '+esc(c.animals):''}</option>`).join('');
+ if(selected)input.value=previous;
+ const count=$('#bookingClientResults');if(count)count.textContent=$('#bookingClientSearch')?.value.trim()?(rows.length===1?'1 cliente encontrado':rows.length+' clientes encontrados'):'';
 }
 function applyClientToBooking(c){
  [['tutorName',c.name],['phone',c.phone],['street',c.street],['neighborhood',c.neighborhood]].forEach(([key,v])=>setBookingEditorField(key,v));
@@ -113,6 +121,8 @@ function applyClientToBooking(c){
  calculateAdminPrice();
 }
 $('#clientSearch').addEventListener('input',renderClients);
+$('#bookingClientSearch')?.addEventListener('input',fillClientSelect);
+$('#bookingClientSearch')?.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const rows=matchingBookingClients();if(rows.length===1){$('#bookingClientSelect').value=rows[0].id;applyClientToBooking(rows[0])}else $('#bookingClientSelect').focus()});
 $('#clientNewBookingBtn').addEventListener('click',()=>openBookingEditor());
 $('#bookingClientSelect').addEventListener('change',e=>{
  const found=clientsCache.find(c=>c.id===e.target.value);
@@ -261,7 +271,7 @@ function calculateAdminPrice(force=false){
 }
 function openBookingEditor(id='',presetDate='',seed=null,presetClient=null){
   const dialog=$('#bookingEditorDialog'),form=$('#bookingEditorForm'),msg=$('#bookingEditorMessage');
-  bookingEditorId=id;adminPriceManual=false;adminSpecificDates=[];adminSpecificSchedule=[];form.reset();msg.className='form-message';msg.textContent='';
+  bookingEditorId=id;adminPriceManual=false;adminSpecificDates=[];adminSpecificSchedule=[];form.reset();fillClientSelect();$('#bookingClientSelect').value='';msg.className='form-message';msg.textContent='';
   setBookingEditorField('source','whatsapp');setBookingEditorField('status','new');setBookingEditorField('service','pet_sitter');setBookingEditorField('dateMode','range');setBookingEditorField('visits','1');setBookingEditorField('startDate',presetDate||today());setBookingEditorField('endDate',presetDate||today());
   adminCountNames.forEach(name=>setBookingEditorField(name,0));setBookingEditorField('otherAnimals','');setBookingEditorField('petNames','');
   const editing=Boolean(id),b=editing?(seed||bookingsCache.find(x=>x.id===id)):null;
