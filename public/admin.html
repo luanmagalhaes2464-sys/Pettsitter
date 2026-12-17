@@ -56,7 +56,7 @@
     </div>
     <div id="adminSpecificDateFields" class="specific-date-box hidden"><div class="field-grid two"><label>Adicionar dia<input id="adminSpecificDateInput" type="date"></label><button id="adminAddSpecificDate" class="btn btn-ghost specific-date-add" type="button">+ Adicionar data</button></div><div id="adminSpecificDateList" class="date-chip-list"></div></div>
     <div class="field-grid two">
-      <label>Cliente do histórico<select id="bookingClientSelect"><option value="">Novo tutor — preencher dados</option></select></label>
+      <div><label for="bookingClientSearch">Cliente do histórico<input id="bookingClientSearch" type="search" autocomplete="off" placeholder="Pesquisar por nome, telefone ou animal"></label><select id="bookingClientSelect" aria-label="Selecionar cliente do histórico"><option value="">Novo tutor — preencher dados</option></select><small id="bookingClientResults" class="muted" role="status" aria-live="polite"></small></div>
        <div class="field-hint">Escolha um cliente para preencher os dados anteriores. Você poderá alterar o serviço, as datas e os animais.</div>
        <label>Nome do tutor<input name="tutorName" maxlength="140" required></label>
       <label>Telefone / WhatsApp<input name="phone" maxlength="40" required></label>
@@ -87,4 +87,4 @@
     <div class="form-message" id="bookingEditorMessage"></div>
     <div class="dialog-actions"><button id="cancelBookingEditor" class="btn btn-ghost" type="button">Cancelar</button><button id="saveBookingEditor" class="btn btn-primary" type="submit">Salvar atendimento</button></div>
   </form>
-</dialog><dialog id="deleteBookingDialog" class="confirm-dialog"><form method="dialog"><div class="dialog-icon">!</div><h2>Excluir atendimento?</h2><p id="deleteBookingText">Este registro será removido permanentemente.</p><div class="dialog-actions"><button class="btn btn-ghost" value="cancel">Cancelar</button><button id="confirmDeleteBooking" class="btn btn-danger" value="confirm">Excluir</button></div></form></dialog><script src="/vendor/fullcalendar/index.global.min.js?v=20261001-2" defer></script><script src="/vendor/fullcalendar-core/locales-all.global.min.js?v=20261001-2" defer></script><script src="/admin.js?v=20261217-2" defer></script></body></html>
+</dialog><dialog id="deleteBookingDialog" class="confirm-dialog"><form method="dialog"><div class="dialog-icon">!</div><h2>Excluir atendimento?</h2><p id="deleteBookingText">Este registro será removido permanentemente.</p><div class="dialog-actions"><button class="btn btn-ghost" value="cancel">Cancelar</button><button id="confirmDeleteBooking" class="btn btn-danger" value="confirm">Excluir</button></div></form></dialog><script src="/vendor/fullcalendar/index.global.min.js?v=20261001-2" defer></script><script src="/vendor/fullcalendar-core/locales-all.global.min.js?v=20261001-2" defer></script><script src="/admin.js?v=20261217-3" defer></script></body></html>
